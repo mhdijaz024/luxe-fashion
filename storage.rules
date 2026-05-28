@@ -1,0 +1,38 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isImage() {
+      return request.resource.contentType.matches('image/.*');
+    }
+
+    function isUnderMaxSize() {
+      return request.resource.size < 5 * 1024 * 1024; // 5 MB
+    }
+
+    // User profile images — only the owner can write, anyone signed-in can read.
+    match /users/{userId}/{allPaths=**} {
+      allow read: if isSignedIn();
+      allow write: if isOwner(userId) && isImage() && isUnderMaxSize();
+    }
+
+    // Product images — public read, write only by signed-in users (admins in production).
+    match /products/{productId}/{allPaths=**} {
+      allow read: if true;
+      allow write: if isSignedIn() && isImage() && isUnderMaxSize();
+    }
+
+    // Catch-all: deny unknown paths by default.
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}
